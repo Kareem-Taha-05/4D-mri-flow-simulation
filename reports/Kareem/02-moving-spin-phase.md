@@ -11,6 +11,7 @@
 - Fitted slope 2.67522132 rad per m/s versus theory 2.67522126 (relative difference about 2e-8, Float32 precision).
 - Signal magnitude 0.9978 for every v (T2 decay over about 2 ms, independent of v).
 - VENC for this test about 1.17 m/s.
+- Wrapping test: for v = 1.5 m/s the phase was -2.2704 rad, which equals 2.6752 × 1.5 = 4.0128 rad minus 2π, as predicted (the scanner would report about -0.849 m/s). The linear fit uses only points below VENC (about 1.17 m/s).
 
 **Interpretation:** Koma's gradient phase accumulation for a moving spin matches theory. Sign convention: phase = -2π γ ∫ G x dt, consistent with the FID test.
 

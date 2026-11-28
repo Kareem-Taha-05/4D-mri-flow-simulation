@@ -20,7 +20,7 @@ function phase_for(v)
     return raw.profiles[1].data[1]          # first ADC sample (complex)
 end
 
-vs  = [-1.0, -0.5, 0.0, 0.5, 1.0]            # m/s
+vs  = [-1.0, -0.5, 0.0, 0.5, 1.0, 1.5]            # m/s
 sig = [phase_for(v) for v in vs]
 ph  = angle.(sig)
 dph = angle.(exp.(im .* (ph .- ph[3])))      # relative to v = 0, wrapped
