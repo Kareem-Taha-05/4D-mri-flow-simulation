@@ -1,6 +1,6 @@
 # python/
 
-Independent Python implementations used to cross-check the KomaMRI results (see reports/kareem/08-python-crosscheck.md).
+Independent Python implementations used to cross-check the KomaMRI results (see reports/Anas/08-python-crosscheck.md).
 
 | file | what it is | run time |
 |---|---|---|
