@@ -41,13 +41,7 @@ spins(Nsp)  = ((0:Nsp-1) .+ 0.5) .* (FOV/Nsp) .- FOV/2
 pixels(Nro) = ((0:Nro-1) .- Nro÷2) .* (FOV/Nro)
 
 # ---------- Koma acquisition and reconstruction ----------
-function acquire(ys, vs, Gflow; Nro=48)
-    Nsp = length(ys)
-    Nt = 11
-    ts = collect(range(0, 1.0, length=Nt))
-    motion = Motion(Path(vs * ts', zeros(Nsp, Nt), zeros(Nsp, Nt)), TimeRange(0.0, 1.0), SpinRange(1:Nsp))
-    obj = Phantom(x=zeros(Nsp), y=ys, motion=MotionList(motion))
-    obj.ρ .= 1; obj.T1 .= 1.0; obj.T2 .= 1.0
+function make_seq(Gflow, Nro)
     Gy = 1/(γ*dt*FOV); Tadc = (Nro - 1)*dt; Tpre = 1e-3
     seq = Sequence(); seq += rf
     if Gflow != 0
@@ -56,8 +50,18 @@ function acquire(ys, vs, Gflow; Nro=48)
     end
     seq += Sequence([Grad(0.0, Tpre, 0, 0); Grad(-Gy*(Nro/2)*dt/Tpre, Tpre, 0, 0);;], [RF(0,0);;], [ADC(0,0)])
     seq += Sequence([Grad(0.0, Tadc, 0, 0); Grad(Gy, Tadc, 0, 0);;], [RF(0,0);;], [ADC(Nro, Tadc)])
+    return seq
+end
+
+function acquire(ys, vs, Gflow; Nro=48)
+    Nsp = length(ys)
+    Nt = 11
+    ts = collect(range(0, 1.0, length=Nt))
+    motion = Motion(Path(vs * ts', zeros(Nsp, Nt), zeros(Nsp, Nt)), TimeRange(0.0, 1.0), SpinRange(1:Nsp))
+    obj = Phantom(x=zeros(Nsp), y=ys, motion=MotionList(motion))
+    obj.ρ .= 1; obj.T1 .= 1.0; obj.T2 .= 1.0
     raw = with_logger(NullLogger()) do
-        simulate(obj, seq, sys)
+        simulate(obj, make_seq(Gflow, Nro), sys)
     end
     return vec(raw.profiles[1].data)
 end
