@@ -1,14 +1,20 @@
 ### A Pluto.jl notebook ###
-# v0.19.46
+# v1.1.0
 
 using Markdown
 using InteractiveUtils
 
-# ╔═╡ 5e1f0001-0000-4000-8000-000000000001
-md"""
-# Phase-contrast MRI simulator: live 1D demo
-Every plot is a real **KomaMRI** Bloch simulation, re-run when you move a control (the **control panel on the right stays in place** while you scroll). A line of spins across a vessel (radius 3 mm) with static tissue around it; 90 degree RF pulse, bipolar flow-encoding gradient, frequency-encoding readout; two scans; the **phase difference** gives the velocity. *This is the 4D-flow principle in one spatial dimension plus time, not a 3D flow or a 2D image.*
-"""
+# This Pluto notebook uses @bind for interactivity. When running this notebook outside of Pluto, the following 'mock version' of @bind gives bound variables a default value (instead of an error).
+macro bind(def, element)
+    #! format: off
+    return quote
+        local iv = try Base.loaded_modules[Base.PkgId(Base.UUID("6e696c72-6542-2067-7265-42206c756150"), "AbstractPlutoDingetjes")].Bonds.initial_value catch; b -> missing; end
+        local el = $(esc(element))
+        global $(esc(def)) = Core.applicable(Base.get, el) ? Base.get(el) : iv(el)
+        el
+    end
+    #! format: on
+end
 
 # ╔═╡ 5e1f0002-0000-4000-8000-000000000002
 begin
@@ -19,6 +25,12 @@ begin
     include(joinpath(@__DIR__, "pcsim.jl"))
     pcsim_ready = true
 end
+
+# ╔═╡ 5e1f0001-0000-4000-8000-000000000001
+md"""
+# Phase-contrast MRI simulator: live 1D demo
+Every plot is a real **KomaMRI** Bloch simulation, re-run when you move a control (the **control panel on the right stays in place** while you scroll). A line of spins across a vessel (radius 3 mm) with static tissue around it; 90 degree RF pulse, bipolar flow-encoding gradient, frequency-encoding readout; two scans; the **phase difference** gives the velocity. *This is the 4D-flow principle in one spatial dimension plus time, not a 3D flow or a 2D image.*
+"""
 
 # ╔═╡ 5e1f0013-0000-4000-8000-000000000013
 begin
@@ -60,6 +72,63 @@ begin
     """
 end
 
+# ╔═╡ 5e1f0012-0000-4000-8000-000000000012
+md"""
+### What to look for
+
+- **Velocity profile:** measured points follow the true curve in the interior; the largest deviation is in the wall pixels (partial volume) and it grows with pixel size.
+- **VENC:** lower it below the peak speed (about 50 cm/s) and the centre wraps to a wrong, even negative, velocity. Tick *Unwrap phase* to recover it.
+- **Noise:** velocity noise is proportional to VENC and inversely proportional to SNR.
+- **Random velocity fluctuation:** the magnitude panel drops where velocities spread inside a pixel (intravoxel dephasing).
+- **Cardiac cycle:** the centreline waveform is recovered; the two-point wall shear stress estimate is not a constant fraction of the exact value.
+- **Pulse sequence (above):** 90 degree RF pulse, bipolar flow-encoding lobes on x, a prephaser and the readout with the ADC on y.
+
+### Limits (say these out loud)
+
+One spatial dimension (a line across the vessel), a straight rigid tube, velocity treated as constant during the 2 ms of encoding, a synthetic pressure waveform, a simple two-point wall shear stress estimator. 2D and 3D are the planned extension.
+"""
+
+# ╔═╡ 5e1f0015-0000-4000-8000-000000000015
+begin
+    pcsim_ready
+    VENC_d = VENCcm_d / 100
+    ys_d   = spins(960)
+    ym_d   = pixels(Nro_d)
+    hpx_d  = FOV / Nro_d
+    G_d    = (π / VENC_d) / (2π * γ * τg^2)
+    k_d    = kflow(G_d)
+    nothing
+end
+
+# ╔═╡ 5e1f0009-0000-4000-8000-000000000009
+begin
+    pcsim_ready
+    plot_seq(make_seq(G_d, Nro_d); slider=false, height=380)
+end
+
+# ╔═╡ 5e1f0004-0000-4000-8000-000000000004
+begin
+    pcsim_ready
+    vfun_d(y) = flow_d == "Steady (Poiseuille)" ? (abs(y) < R ? 0.5 * (1 - (y / R)^2) : 0.0) : vel_at(y, phase_d / 16)
+    rng_d  = MersenneTwister(7)
+    vs_d   = [vfun_d(y) for y in ys_d] .+ (fluct_d / 100 * 0.5) .* randn(rng_d, length(ys_d)) .* (abs.(ys_d) .< R)
+    vt_d   = [vfun_d(y) for y in ym_d]
+    sA_d   = acquire(ys_d, vs_d, G_d; Nro=Nro_d)
+    sB_d   = acquire(ys_d, zeros(length(ys_d)), 0.0; Nro=Nro_d)
+    S0_d   = mean(abs.(recon(sB_d)))
+    σs_d   = isinf(snr_d) ? 0.0 : S0_d / snr_d * sqrt(Nro_d)
+    noise_d() = σs_d .* (randn(rng_d, Nro_d) .+ im .* randn(rng_d, Nro_d))
+    sAn_d  = sA_d .+ noise_d()
+    sBn_d  = sB_d .+ noise_d()
+    IA_d   = recon(sAn_d)
+    IB_d   = recon(sBn_d)
+    ph_d   = angle.(IA_d .* conj.(IB_d))
+    vraw_d = ph_d ./ k_d
+    vunw_d = unwrap1d(ph_d) ./ k_d
+    vshow_d = unwrap_d ? vunw_d : vraw_d
+    nothing
+end
+
 # ╔═╡ 5e1f0005-0000-4000-8000-000000000005
 begin
     pcsim_ready
@@ -93,83 +162,6 @@ begin
     Plots.plot(pp1, pp2, pp3, pp4, layout=(2, 2), size=(900, 520))
 end
 
-# ╔═╡ 5e1f0016-0000-4000-8000-000000000016
-begin
-    pcsim_ready
-    if cyc_d === nothing
-        pp5 = Plots.plot(title="Centreline velocity (pulsatile flow only)", framestyle=:box)
-        pp6 = Plots.plot(title="Wall shear stress (pulsatile flow only)", framestyle=:box)
-    else
-        tt  = (0:15) ./ 16
-        pp5 = Plots.plot(tt, [c.vtrue for c in cyc_d], label="true", lw=2, xlabel="time (s)",
-            ylabel="m/s", title="Centreline velocity over the cycle")
-        Plots.scatter!(pp5, tt, [c.vc for c in cyc_d], label="measured", ms=3)
-        Plots.vline!(pp5, [phase_d / 16], label="selected phase", color=:gray, ls=:dash)
-        pp6 = Plots.plot(tt, [c.τex for c in cyc_d], label="exact", lw=2, xlabel="time (s)",
-            ylabel="Pa", title="Wall shear stress")
-        Plots.scatter!(pp6, tt, [c.τest for c in cyc_d], label="two-point estimate", ms=3)
-        Plots.vline!(pp6, [phase_d / 16], label="", color=:gray, ls=:dash)
-    end
-    Plots.plot(pp5, pp6, layout=(1, 2), size=(900, 280))
-end
-
-# ╔═╡ 5e1f0009-0000-4000-8000-000000000009
-begin
-    pcsim_ready
-    plot_seq(make_seq(G_d, Nro_d); slider=false, height=380)
-end
-
-# ╔═╡ 5e1f0012-0000-4000-8000-000000000012
-md"""
-### What to look for
-
-- **Velocity profile:** measured points follow the true curve in the interior; the largest deviation is in the wall pixels (partial volume) and it grows with pixel size.
-- **VENC:** lower it below the peak speed (about 50 cm/s) and the centre wraps to a wrong, even negative, velocity. Tick *Unwrap phase* to recover it.
-- **Noise:** velocity noise is proportional to VENC and inversely proportional to SNR.
-- **Random velocity fluctuation:** the magnitude panel drops where velocities spread inside a pixel (intravoxel dephasing).
-- **Cardiac cycle:** the centreline waveform is recovered; the two-point wall shear stress estimate is not a constant fraction of the exact value.
-- **Pulse sequence (above):** 90 degree RF pulse, bipolar flow-encoding lobes on x, a prephaser and the readout with the ADC on y.
-
-### Limits (say these out loud)
-
-One spatial dimension (a line across the vessel), a straight rigid tube, velocity treated as constant during the 2 ms of encoding, a synthetic pressure waveform, a simple two-point wall shear stress estimator. 2D and 3D are the planned extension.
-"""
-
-# ╔═╡ 5e1f0015-0000-4000-8000-000000000015
-begin
-    pcsim_ready
-    VENC_d = VENCcm_d / 100
-    ys_d   = spins(960)
-    ym_d   = pixels(Nro_d)
-    hpx_d  = FOV / Nro_d
-    G_d    = (π / VENC_d) / (2π * γ * τg^2)
-    k_d    = kflow(G_d)
-    nothing
-end
-
-# ╔═╡ 5e1f0004-0000-4000-8000-000000000004
-begin
-    pcsim_ready
-    vfun_d(y) = flow_d == "Steady (Poiseuille)" ? (abs(y) < R ? 0.5 * (1 - (y / R)^2) : 0.0) : vel_at(y, phase_d / 16)
-    rng_d  = MersenneTwister(7)
-    vs_d   = [vfun_d(y) for y in ys_d] .+ (fluct_d / 100 * 0.5) .* randn(rng_d, length(ys_d)) .* (abs.(ys_d) .< R)
-    vt_d   = [vfun_d(y) for y in ym_d]
-    sA_d   = acquire(ys_d, vs_d, G_d; Nro=Nro_d)
-    sB_d   = acquire(ys_d, zeros(length(ys_d)), 0.0; Nro=Nro_d)
-    S0_d   = mean(abs.(recon(sB_d)))
-    σs_d   = isinf(snr_d) ? 0.0 : S0_d / snr_d * sqrt(Nro_d)
-    noise_d() = σs_d .* (randn(rng_d, Nro_d) .+ im .* randn(rng_d, Nro_d))
-    sAn_d  = sA_d .+ noise_d()
-    sBn_d  = sB_d .+ noise_d()
-    IA_d   = recon(sAn_d)
-    IB_d   = recon(sBn_d)
-    ph_d   = angle.(IA_d .* conj.(IB_d))
-    vraw_d = ph_d ./ k_d
-    vunw_d = unwrap1d(ph_d) ./ k_d
-    vshow_d = unwrap_d ? vunw_d : vraw_d
-    nothing
-end
-
 # ╔═╡ 5e1f0010-0000-4000-8000-000000000010
 begin
     pcsim_ready
@@ -197,15 +189,35 @@ begin
     nothing
 end
 
+# ╔═╡ 5e1f0016-0000-4000-8000-000000000016
+begin
+    pcsim_ready
+    if cyc_d === nothing
+        pp5 = Plots.plot(title="Centreline velocity (pulsatile flow only)", framestyle=:box)
+        pp6 = Plots.plot(title="Wall shear stress (pulsatile flow only)", framestyle=:box)
+    else
+        tt  = (0:15) ./ 16
+        pp5 = Plots.plot(tt, [c.vtrue for c in cyc_d], label="true", lw=2, xlabel="time (s)",
+            ylabel="m/s", title="Centreline velocity over the cycle")
+        Plots.scatter!(pp5, tt, [c.vc for c in cyc_d], label="measured", ms=3)
+        Plots.vline!(pp5, [phase_d / 16], label="selected phase", color=:gray, ls=:dash)
+        pp6 = Plots.plot(tt, [c.τex for c in cyc_d], label="exact", lw=2, xlabel="time (s)",
+            ylabel="Pa", title="Wall shear stress")
+        Plots.scatter!(pp6, tt, [c.τest for c in cyc_d], label="two-point estimate", ms=3)
+        Plots.vline!(pp6, [phase_d / 16], label="", color=:gray, ls=:dash)
+    end
+    Plots.plot(pp5, pp6, layout=(1, 2), size=(900, 280))
+end
+
 # ╔═╡ Cell order:
 # ╟─5e1f0001-0000-4000-8000-000000000001
 # ╠═5e1f0002-0000-4000-8000-000000000002
 # ╟─5e1f0013-0000-4000-8000-000000000013
-# ╟─5e1f0003-0000-4000-8000-000000000003
 # ╠═5e1f0005-0000-4000-8000-000000000005
 # ╠═5e1f0014-0000-4000-8000-000000000014
 # ╠═5e1f0016-0000-4000-8000-000000000016
 # ╠═5e1f0009-0000-4000-8000-000000000009
+# ╟─5e1f0003-0000-4000-8000-000000000003
 # ╟─5e1f0012-0000-4000-8000-000000000012
 # ╟─5e1f0015-0000-4000-8000-000000000015
 # ╟─5e1f0004-0000-4000-8000-000000000004
